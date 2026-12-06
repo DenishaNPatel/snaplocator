@@ -1,217 +1,313 @@
 # SnapLocator
 
-> Fast Chrome DevTools extension that generates Playwright, Selenium, Cypress, WebdriverIO and Robot Framework locators — straight from any element on a page. No ads. No tracking. No BS.
+**SnapLocator** is a free Chrome DevTools extension that helps automation testers generate reliable web element locators directly from a webpage.
 
-[![Free](https://img.shields.io/badge/Free-Forever-10b981)](https://snaplocator.com)
-[![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](./LICENSE)
-[![Version](https://img.shields.io/badge/version-0.8.0-emerald)](./extension/package.json)
+It supports multiple automation frameworks, including Playwright, Selenium, Cypress, WebdriverIO, and Robot Framework. It helps testers identify, validate, and export locators without manually inspecting HTML attributes.
 
-**Live site:** [snaplocator.com](https://snaplocator.com)
+**Live Website:** [https://snaplocator.com](https://snaplocator.com)
+
+![Free Forever](https://img.shields.io/badge/Free-Forever-10b981)
+![Version](https://img.shields.io/badge/version-0.8.0-emerald)
 
 ---
 
-## What it does
+## Features Overview
 
-Open Chrome DevTools, click any element in the DOM tree (or use the pick mode), and SnapLocator produces a ranked list of test locators across 9 frameworks. Live match counts, stability ratings, parameterized smart patterns, self-healing chains, Selenium 4 relative locators, recorder, freeze mode, page-wide export — all in one DevTools tab.
+SnapLocator provides a collection of tools to simplify locator identification and test automation development.
 
-## Architecture
+- Generate locators for multiple automation frameworks.
+- View live locator match counts.
+- Evaluate locator stability and reliability.
+- Generate XPath and CSS selectors.
+- Support Selenium 4 relative locators.
+- Generate reusable locator patterns.
+- Create self-healing locator chains.
+- Record user interactions and generate automation scripts.
+- Export page elements and generate Page Object classes.
+- Inspect elements inside Shadow DOMs and iframes.
 
-```mermaid
-flowchart LR
-    User([User]) -->|opens DevTools| Chrome[Chrome browser]
+## Supported Automation Frameworks
 
-    subgraph Extension["SnapLocator extension (MV3)"]
-        Devtools[devtools.ts<br/>panel + sidebar pane]
-        Panel[panel.html<br/>React + plain CSS]
-        Sidepanel[sidepanel.html<br/>iframe wrapper]
-        SW[service-worker.ts<br/>port relay + commands]
-        ContentPick[content.js<br/>pick overlay]
-        ContentFreeze[freeze.js<br/>DOM freeze]
-        ContentRec[recorder.js<br/>action recorder]
-    end
+| Framework | Supported Languages |
+|---|---|
+| Playwright | JavaScript, TypeScript, Python, Java |
+| Selenium | Java, Python |
+| Cypress | JavaScript |
+| WebdriverIO | JavaScript |
+| Robot Framework | Robot syntax |
 
-    subgraph Engine["Locator engine (in panel)"]
-        Serialize[serialize.ts<br/>__qlcSerialize $0]
-        Generate[generate.ts<br/>generateCandidates]
-        Rules[rules/<br/>role / text / label / ... / rel-*]
-        Stability[stability.ts<br/>best · good · ok · fragile]
-        Format[format.ts<br/>9 framework emitters]
-        Smart[smartPatterns.ts]
-        Axes[axes.ts]
-        Lint[lint.ts]
-        Healing[healing.ts]
-        Relative[relative.ts<br/>Selenium 4]
-    end
+## Project Architecture
 
-    subgraph Features["v0.8 features"]
-        Recorder[lib/recorder/<br/>9-fw test emit]
-        TestData[lib/testdata/<br/>19 field types]
-        Export[lib/export/<br/>page → markdown]
-        POM[lib/pom/<br/>basket → Page Object]
-        History[useLocatorHistory]
-    end
+SnapLocator consists of two main components:
 
-    Chrome --> Devtools
-    Devtools --> Panel
-    Devtools --> Sidepanel
-    Sidepanel -->|iframe| Panel
-    Panel <-->|qlc-panel port| SW
-    Panel <-->|qlc-recorder port| SW
-    SW <-->|tabs.sendMessage| ContentPick
-    SW <-->|tabs.sendMessage| ContentFreeze
-    SW <-->|tabs.sendMessage| ContentRec
-    Panel -->|inspectedWindow.eval| Serialize
-    Serialize --> Generate
-    Generate --> Rules
-    Generate --> Smart
-    Generate --> Axes
-    Generate --> Relative
-    Rules --> Stability
-    Stability --> Lint
-    Lint --> Healing
-    Healing --> Format
-    Format -->|TS/JS/Py/Java/Robot| User
-    Panel --> Recorder
-    Panel --> TestData
-    Panel --> Export
-    Panel --> POM
-    Panel --> History
+1. **Chrome Extension:** Responsible for inspecting webpage elements, generating locators, recording actions, and providing the DevTools interface.
+2. **Website:** A React-based website used to present the product and host extension downloads.
 
-    Website[website/<br/>Vite + React<br/>snaplocator.com] -.->|hosts .zip downloads| User
-```
+### Locator Generation Workflow
 
-## Locator generation pipeline
+1. Select an element from the webpage using Chrome DevTools.
+2. SnapLocator reads the selected element's DOM information.
+3. The locator engine generates possible CSS and XPath selectors.
+4. Generated locators are evaluated for uniqueness and stability.
+5. The extension ranks the available locators.
+6. Copy, highlight, test, or export the generated locator.
 
-```mermaid
-flowchart TD
-    Start([User selects element]) --> Read[Panel reads $0 via inspectedWindow.eval]
-    Read --> Ser[__qlcSerialize → SerializedElement]
-    Ser --> Gen[generateCandidates]
+## Project Structure
 
-    Gen --> R1[role rule]
-    Gen --> R2[testid rule]
-    Gen --> R3[text rule]
-    Gen --> R4[label / placeholder / alt / title]
-    Gen --> R5[smart patterns: example + template]
-    Gen --> R6[xpath axes]
-    Gen --> R7[Selenium 4 relative locators]
-    Gen --> R8[css / xpath fallback]
-
-    R1 --> Count[buildCountSnippet → live match count]
-    R2 --> Count
-    R3 --> Count
-    R4 --> Count
-    R5 --> Count
-    R6 --> Count
-    R7 --> Count
-    R8 --> Count
-
-    Count --> Adjust[adjustForUniqueness<br/>uniqueness → stability bump]
-    Adjust --> Lint[applyLints<br/>nth-of-type · abs xpath · autogen class]
-    Lint --> Heal[attachHealingFallbacks<br/>.or chain]
-    Heal --> Sort[sortCandidates<br/>section · stability · rank]
-    Sort --> Render[LocatorList → LocatorRow]
-    Render --> Copy([Copy / Highlight / Add to POM])
-```
-
-## Repo layout
-
-```
+```text
 snaplocator/
-├── extension/                      # Chrome MV3 extension source
+│
+├── extension/
 │   ├── src/
-│   │   ├── devtools/               # devtools.ts — panel + Elements sidebar pane
-│   │   ├── panel/                  # React panel UI
-│   │   │   ├── App.tsx
-│   │   │   ├── components/         # Toolbar, LocatorList, modals, ...
-│   │   │   ├── hooks/              # useSelectedElement, useRecorder, useFreeze, ...
+│   │   ├── devtools/
+│   │   ├── panel/
+│   │   │   ├── components/
+│   │   │   ├── hooks/
 │   │   │   └── lib/
-│   │   │       ├── locators/       # generation engine + Selenium 4 relative
-│   │   │       ├── export/         # page-wide locator harvest
-│   │   │       ├── recorder/       # action recorder emit
-│   │   │       ├── testdata/       # 19-type test data generator
-│   │   │       ├── pom/            # Page Object generator
-│   │   │       └── messaging/      # port message types
-│   │   ├── content/                # content.ts (pick), freeze.ts, recorder.ts
-│   │   └── background/             # service-worker.ts (port relay, commands, contextMenus)
-│   ├── public/                     # manifest.json, sidepanel.html, icons
-│   └── scripts/                    # build.mjs + package.mjs
-└── website/                        # Marketing site (Vite + React + Tailwind)
+│   │   │       ├── locators/
+│   │   │       ├── export/
+│   │   │       ├── recorder/
+│   │   │       ├── testdata/
+│   │   │       ├── pom/
+│   │   │       └── messaging/
+│   │   │
+│   │   ├── content/
+│   │   └── background/
+│   │
+│   ├── public/
+│   └── scripts/
+│
+└── website/
     ├── src/
     └── public/
-        └── downloads/              # built extension zip lands here
+        └── downloads/
 ```
 
-## Quick start
+### Directory Description
 
-### Extension
+| Directory | Description |
+|---|---|
+| `extension/src/devtools` | Chrome DevTools integration |
+| `extension/src/panel` | React-based extension interface |
+| `extension/src/content` | Element selection, DOM freeze, and recording functionality |
+| `extension/src/background` | Background service worker and message handling |
+| `extension/src/panel/lib/locators` | Locator generation engine |
+| `extension/src/panel/lib/recorder` | Automation action recording |
+| `extension/src/panel/lib/testdata` | Test data generation |
+| `extension/src/panel/lib/pom` | Page Object Model generation |
+| `website` | Product website built using Vite and React |
+
+---
+
+## Installation and Setup
+
+### Prerequisites
+
+Before setting up the project, ensure you have:
+
+- Google Chrome browser
+- Node.js and npm
+- Git
+- A code editor such as VS Code
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/DenishaNPatel/snaplocator
+```
+
+Navigate to the project directory:
+
+```bash
+cd snaplocator
+```
+
+### 2. Set Up the Chrome Extension
+
+Navigate to the extension directory:
 
 ```bash
 cd extension
-npm install
-npm run build       # → extension/dist/
-npm run package     # zips dist/ → ../website/public/downloads/snaplocator-v{VERSION}.zip
 ```
 
-Load unpacked in Chrome:
+Install dependencies:
 
-1. `chrome://extensions` → Developer mode on
-2. Load unpacked → select `extension/dist/`
-3. Open any page → F12 → **SnapLocator** tab (or pin the SnapLocator sidebar inside Elements)
+```bash
+npm install
+```
 
-### Website
+Build the extension:
+
+```bash
+npm run build
+```
+
+Package the extension:
+
+```bash
+npm run package
+```
+
+The build output will be available in:
+
+```text
+extension/dist/
+```
+
+### 3. Load the Extension in Chrome
+
+1. Open Google Chrome.
+2. Navigate to `chrome://extensions`.
+3. Enable **Developer Mode**.
+4. Click **Load unpacked**.
+5. Select the `extension/dist/` directory.
+6. Open any webpage.
+7. Press F12 to open Chrome DevTools.
+8. Select the SnapLocator tab.
+
+You can now start generating locators from webpage elements.
+
+### 4. Set Up the Website
+
+Navigate to the website directory:
 
 ```bash
 cd website
-npm install
-npm run dev         # http://localhost:5173
-npm run build       # → website/dist/
 ```
 
-Deploys to Vercel from the `website/` subdirectory.
+Install dependencies:
 
-## Features (v0.8.0)
+```bash
+npm install
+```
 
-### Locator generation
-- **9 frameworks** — Playwright (TS/JS/Python/Java), Selenium (Java/Python), Cypress, WebdriverIO, Robot Framework
-- **Stability scoring** with hover rationale — every candidate rated best/good/ok/fragile, with one-line "why this rating"
-- **Smart Patterns** — parameterized templates for form inputs (`${placeholder}`, `${name}`, `${id}`, `${label}`)
-- **XPath axes** — ancestor / following / preceding / sibling / parent
-- **Selenium 4 relative locators** — `above` / `below` / `near` / `toLeftOf` / `toRightOf`
-- **Self-healing chains** — Playwright `.or()` fallbacks
-- **Locator linter** — flags absolute xpath, `nth-of-type`, auto-generated CSS class names
-- **Shadow DOM + iframe** — auto-detect, auto-emit `frameLocator()` wrappers
+Start the development server:
 
-### Workflows
-- **Pick + highlight** — overlay-based picker; per-row flash on inspected page
-- **Test Locator bar** — paste any CSS/XPath, see live match count, attribute autosuggest while typing
-- **Action recorder** (`⌘⇧R`) — capture click / fill / select / press → emit full test in chosen framework
-- **Freeze DOM** (`⌘⇧F`) — pause page mutations to inspect hover-only menus
-- **Test data generator** (`⌘⇧D`) — 19 field types × realistic + edge + invalid columns
-- **Page-wide export** (`⌘⇧E`) — harvest all interactive elements → markdown doc
-- **Page Object generator** — basket → modal → full POM file
-- **Locator history** — last 50 picks persisted across sessions
-- **Configurable testid attribute** — `data-testid`, `data-qa`, `data-cy`, custom
+```bash
+npm run dev
+```
 
-### Surfaces
-- **Top-level DevTools panel** — full-width workflow
-- **Elements sidebar pane** — alongside Styles / Computed / Layout
-- **Chrome Side Panel API** — opens without DevTools (`⌘⇧L` or click toolbar icon)
+The website will be available at:
 
-## Privacy
+```text
+http://localhost:5173
+```
 
-Zero telemetry. Zero analytics. Zero remote calls. All settings live in `chrome.storage.sync` (your Chrome profile). The website itself uses no analytics, no cookies, no third-party scripts.
+To create a production build:
 
-Required permissions (and only these): `activeTab`, `scripting`, `storage`, `contextMenus`, `sidePanel`.
+```bash
+npm run build
+```
 
-## How this was built
+---
 
-See [`How_To_Create.md`](./How_To_Create.md) for the actual prompt sequence used to build SnapLocator with Claude Code.
+## Detailed Features
+
+### 1. Locator Generation
+
+- Supports nine automation framework and language combinations.
+- Generates CSS selectors and XPath locators.
+- Provides locator stability ratings: Best, Good, OK, and Fragile.
+- Generates parameterized locator patterns.
+- Supports XPath axes such as ancestor, following, preceding, sibling, and parent.
+- Supports Selenium 4 relative locators.
+- Provides self-healing locator fallbacks.
+- Identifies potentially unstable locators.
+- Supports Shadow DOM and iframe elements.
+
+### 2. Element Inspection
+
+- Select elements directly from the webpage.
+- Highlight selected elements.
+- Generate locators using the element picker.
+- Test CSS and XPath locators.
+- View live element match counts.
+- Suggest element attributes while entering locators.
+
+### 3. Action Recorder
+
+Records user interactions such as:
+
+- Click
+- Fill
+- Select
+- Press
+
+The recorded actions can be converted into automation test scripts for supported frameworks.
+
+### 4. DOM Freeze
+
+Temporarily pauses DOM mutations to make it easier to inspect dynamic elements, hover menus, and other changing webpage components.
+
+### 5. Test Data Generator
+
+Generates test data for 19 field types, including realistic, edge-case, and invalid test data.
+
+### 6. Page-Wide Locator Export
+
+Scans interactive webpage elements and exports their locator information into a Markdown document.
+
+### 7. Page Object Model Generator
+
+Allows users to collect generated locators and create reusable Page Object Model classes.
+
+### 8. Locator History
+
+Maintains a history of the last 50 selected elements across sessions.
+
+### 9. Configurable Test ID Attributes
+
+Supports different test ID attributes, including:
+
+- `data-testid`
+- `data-qa`
+- `data-cy`
+- Custom attributes
+
+---
+
+## Chrome Extension Interfaces
+
+SnapLocator can be accessed through three interfaces:
+
+1. **DevTools Panel:** Provides a dedicated workspace for locator generation.
+2. **Elements Sidebar:** Integrates with Chrome DevTools alongside Styles, Computed, and Layout.
+3. **Chrome Side Panel:** Allows users to access SnapLocator without opening DevTools.
+
+---
+
+## Privacy and Security
+
+SnapLocator is designed with user privacy in mind.
+
+- No telemetry collection.
+- No analytics tracking.
+- No remote API calls from the extension.
+- Extension settings are stored using Chrome Storage Sync.
+- The website does not use analytics, cookies, or third-party scripts.
+
+The extension requests the following Chrome permissions:
+
+- `activeTab`
+- `scripting`
+- `storage`
+- `contextMenus`
+- `sidePanel`
+
+---
 
 ## Contributing
 
-Built by [The Testing Academy](https://thetestingacademy.com). Open to PRs.
+Contributions and suggestions are welcome.
 
-## License
+If you would like to improve SnapLocator:
 
-MIT © The Testing Academy.
+1. Fork the repository.
+2. Create a new branch for your changes.
+3. Implement and test your changes.
+4. Commit and push your changes.
+5. Submit a Pull Request for review.
+
+---
+
+**SnapLocator – Simplifying Web Element Identification for Automation Testing.**
